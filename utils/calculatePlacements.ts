@@ -1,6 +1,6 @@
 // Dynamic season rating cap. Keep in sync with the bot (config.py: RATING_CAP_*,
 // src/utils/placement_utils.py: get_rating_cap).
-const RATING_CAP_SEASON_START_MS = Date.UTC(2026, 7, 5); // 2026-08-05 00:00 UTC
+const RATING_CAP_SEASON_START_MS = Date.UTC(2026, 11, 2); // 2026-12-02 00:00 UTC
 const RATING_CAP_START = 8500;
 const RATING_CAP_STEP_PER_DAY = 50;
 const RATING_CAP_MAX = 12500;
