@@ -309,3 +309,40 @@ OpenAI-processed news posts used for /news display. See [this lambda function](h
   }
 ]
 ```
+
+## Season rollover
+
+Coordinate with [the bot season transition guide](https://github.com/HS-Tools/Wall_Lii/blob/main/scripts/manual_season_transition_instructions).
+The bot's season ID and the placement estimator's UTC start date are separate
+settings. Incrementing the ID does not reset the rating cap.
+
+Update `RATING_CAP_SEASON_START_MS` in `utils/calculatePlacements.ts` to
+`Date.UTC(YEAR, MONTH_MINUS_ONE, DAY)` for the confirmed new season's midnight UTC.
+JavaScript months are zero-based. Match `RATING_CAP_SEASON_START` in all three bot files:
+
+- `config.py`
+- `lambda-functions/leaderboard_snapshots/lambda_function.py`
+- `scripts/recalculate_daily_stats.py`
+
+Keep the cap parameters at 8500 initially, +50 per full UTC day, maximum 12500
+unless the rating model changes. Tests derive their dates from the configured
+anchor and control the current time; do not rewrite fixtures each season.
+Run `npm run test:stats` and `npm run lint`; also run `npm run build` after changing
+the TypeScript configuration. Coordinate website deployment with the bot/Lambdas
+and verified database reset in the linked guide. For a fresh season, skip historical
+average recalculation. Confirm fresh data after the five-minute leaderboard cache expires.
+
+### Reusable prompt
+
+> Prepare the next Wallii season in this website and HS-Tools/Wall_Lii using this
+> section and the bot's scripts/manual_season_transition_instructions. The new
+> rating-cap start is <YYYY-MM-DD> at 00:00 UTC. Inspect the effective current
+> season and target current + 1; report configuration mismatches. Update all active
+> bot season IDs and all four rating-cap anchors, keeping test fixtures independent
+> of the configured date. Preserve unrelated work, run the required checks, and
+> report the final ID and dates. Prepare deployment and verified backup/reset steps;
+> do not push, deploy, or clear data unless I explicitly request those actions.
+> This is a fresh season, so do not recalculate old averages.
+
+If the season has already started, supply its target ID and explicitly say to keep
+it instead of incrementing again.
