@@ -9,7 +9,13 @@ const code = ts.transpileModule(
   fs.readFileSync(new URL('./calculatePlacements.ts', import.meta.url), 'utf8'),
   { compilerOptions: { module: ts.ModuleKind.CommonJS } },
 ).outputText;
-vm.runInNewContext(code, { module: loadedModule, exports: loadedModule.exports });
+// Freeze fallback time relative to the configured season, not the wall clock.
+let nowMs;
+class FrozenDate extends Date {
+  static now() { return nowMs; }
+}
+const context = vm.createContext({ module: loadedModule, exports: loadedModule.exports, Date: FrozenDate });
+vm.runInContext(code, context);
 const {
   estimatePlacement,
   calculatePlacements,
@@ -18,14 +24,17 @@ const {
   getRatingCap,
 } = loadedModule.exports;
 
-const SEASON_START_MS = Date.UTC(2026, 7, 5); // 2026-08-05 00:00 UTC
+// Read the module's private anchor without adding a production export for tests.
+const SEASON_START_MS = vm.runInContext('RATING_CAP_SEASON_START_MS', context);
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const afterStart = (ms) => new Date(SEASON_START_MS + ms).toISOString();
 
-// 2026-09-04 is 30 full days after the season start, so the cap is exactly 10000.
+nowMs = SEASON_START_MS + 80 * DAY_MS;
+
+// After 30 full days the cap is exactly 10000.
 // The original fixtures below were made when the cap was a fixed 10000.
-const CAP_10000_TIME = '2026-09-04T00:00:00Z';
+const CAP_10000_TIME = afterStart(30 * DAY_MS);
 
 test('matches bot estimates across the rating branch and high-rating opponent cap', () => {
   // Expected results from the bot's src/utils/placement_utils.py.
@@ -58,7 +67,7 @@ test('rating cap is 8500 before the season start', () => {
 });
 
 test('rating cap is 8500 exactly at the season start', () => {
-  assert.equal(getRatingCap('2026-08-05T00:00:00Z'), 8500);
+  assert.equal(getRatingCap(afterStart(0)), 8500);
   assert.equal(getRatingCap(SEASON_START_MS), 8500);
 });
 
@@ -85,14 +94,17 @@ test('rating cap uses UTC regardless of the local timezone', () => {
   try {
     for (const tz of ['UTC', 'America/Los_Angeles', 'Europe/Stockholm', 'Asia/Tokyo', 'Pacific/Kiritimati']) {
       process.env.TZ = tz;
-      assert.equal(getRatingCap('2026-08-05T23:59:59Z'), 8500, `${tz}: just before day 1`);
-      assert.equal(getRatingCap('2026-08-06T00:00:00Z'), 8550, `${tz}: day 1`);
-      assert.equal(getRatingCap('2026-08-06T00:00:00'), 8550, `${tz}: no offset is read as UTC`);
-      assert.equal(getRatingCap('2026-08-06 00:00:00+00'), 8550, `${tz}: Postgres style`);
-      assert.equal(getRatingCap('2026-08-06T02:00:00+02:00'), 8550, `${tz}: +02:00 is 00:00 UTC`);
-      assert.equal(getRatingCap('2026-08-06T01:00:00+02:00'), 8500, `${tz}: +02:00 is 23:00 UTC`);
-      assert.equal(getRatingCap('2026-08-05T20:00:00-04:00'), 8550, `${tz}: -04:00 is 00:00 UTC`);
-      assert.equal(getRatingCap(new Date(Date.UTC(2026, 7, 6))), 8550, `${tz}: Date object`);
+      const dayOne = afterStart(DAY_MS);
+      const withOffset = (elapsed, hours) =>
+        afterStart(elapsed + hours * HOUR_MS).replace('Z', `${hours < 0 ? '-' : '+'}${String(Math.abs(hours)).padStart(2, '0')}:00`);
+      assert.equal(getRatingCap(afterStart(DAY_MS - 1000)), 8500, `${tz}: just before day 1`);
+      assert.equal(getRatingCap(dayOne), 8550, `${tz}: day 1`);
+      assert.equal(getRatingCap(dayOne.replace('Z', '')), 8550, `${tz}: no offset is UTC`);
+      assert.equal(getRatingCap(dayOne.replace('T', ' ').replace('Z', '+00')), 8550, `${tz}: Postgres style`);
+      assert.equal(getRatingCap(withOffset(DAY_MS, 2)), 8550, `${tz}: positive offset`);
+      assert.equal(getRatingCap(withOffset(DAY_MS - HOUR_MS, 2)), 8500, `${tz}: before boundary`);
+      assert.equal(getRatingCap(withOffset(DAY_MS, -4)), 8550, `${tz}: negative offset`);
+      assert.equal(getRatingCap(new Date(SEASON_START_MS + DAY_MS)), 8550, `${tz}: Date object`);
     }
   } finally {
     if (originalTz === undefined) delete process.env.TZ;
@@ -101,10 +113,18 @@ test('rating cap uses UTC regardless of the local timezone', () => {
 });
 
 test('missing or invalid timestamps fall back to the current time, like the bot', () => {
-  const now = getRatingCap(Date.now());
-  assert.equal(getRatingCap(), now);
-  assert.equal(getRatingCap(null), now);
-  assert.equal(getRatingCap('not a date'), now);
+  const previousNow = nowMs;
+  try {
+    // Exercise fallback at both an early cap and a fully grown cap.
+    for (const [days, expected] of [[10, 9000], [80, 12500]]) {
+      nowMs = SEASON_START_MS + days * DAY_MS;
+      assert.equal(getRatingCap(), expected);
+      assert.equal(getRatingCap(null), expected);
+      assert.equal(getRatingCap('not a date'), expected);
+    }
+  } finally {
+    nowMs = previousNow;
+  }
 });
 
 test('one cap step changes the estimate (8500 on day 0 vs 8550 on day 1)', () => {
@@ -115,7 +135,7 @@ test('one cap step changes the estimate (8500 on day 0 vs 8550 on day 1)', () =>
 
 test('historical placements use the timestamp of the ending snapshot', () => {
   // 9000 → 9000 is 4 under the early cap (8500) and 4.5 once the cap has grown.
-  const early = '2026-08-05T12:00:00Z';
+  const early = afterStart(12 * HOUR_MS);
   const late = CAP_10000_TIME;
   const ratings = [9000, 9000, 9000];
 
@@ -135,12 +155,12 @@ test('historical placements use the timestamp of the ending snapshot', () => {
 test('historical timestamps are used instead of the current time', () => {
   // Without timestamps the current (fully grown) cap applies, giving 4.5.
   assert.equal(estimatePlacement(9000, 9000).placement, 4.5);
-  assert.equal(estimatePlacement(9000, 9000, '2026-08-05T12:00:00Z').placement, 4);
+  assert.equal(estimatePlacement(9000, 9000, afterStart(12 * HOUR_MS)).placement, 4);
 });
 
 test('timestamps are ignored unless there is one per rating, like the bot', () => {
   const ratings = [9000, 9000, 9000];
-  const early = '2026-08-05T12:00:00Z';
+  const early = afterStart(12 * HOUR_MS);
   assert.deepEqual(Array.from(calculatePlacements(ratings, [early])), [4.5, 4.5]);
   assert.deepEqual(Array.from(calculatePlacements(ratings)), [4.5, 4.5]);
   assert.deepEqual(Array.from(calculatePlacements([9000], [early])), []);
@@ -150,8 +170,8 @@ test('matches bot estimates for equivalent inputs and timestamps', () => {
   // Expected results from the bot's estimate_placement(start, end, timestamp)
   // (HS-Tools/Wall_Lii commit b506dc5). Caps at these times: 8500, 8500, 8550, 10000, 12500.
   const times = [
-    '2026-08-04T12:00:00Z', '2026-08-05T00:00:00Z', '2026-08-06T00:00:00Z',
-    '2026-09-04T00:00:00Z', '2026-10-24T00:00:00Z',
+    afterStart(-12 * HOUR_MS), afterStart(0), afterStart(DAY_MS),
+    afterStart(30 * DAY_MS), afterStart(80 * DAY_MS),
   ];
   const fixtures = [
     [8199, 8149, [6, 6, 6, 6, 6]],
