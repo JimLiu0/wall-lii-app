@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import Image from 'next/image';
-import logo from '@/public/android-chrome-192x192.png';
+import logo from '@/public/logo-transparent.png';
 import { SHOW_NEWS } from '@/lib/features';
 import { useState, useEffect } from 'react';
 import { Heart, Newspaper, HelpCircle, Trophy, Sun, Moon } from 'lucide-react';
