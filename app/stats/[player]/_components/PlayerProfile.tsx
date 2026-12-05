@@ -292,6 +292,9 @@ export default function PlayerProfile({ player, region, date, playerData, channe
             view={currentView}
             selectedDate={currentView === 'all' ? null : selectedDate.toISODate()}
           />
+          {filteredData.length > 1 && (
+            <InlineAd slot={adSlots.inline} tabletAndBelow />
+          )}
           <ProfileControls
             gameMode={gameMode}
             currentRegion={currentRegion}
@@ -316,10 +319,6 @@ export default function PlayerProfile({ player, region, date, playerData, channe
             />
           )}
         </div>
-
-        {filteredData.length > 1 && (
-          <InlineAd slot={adSlots.inline} tabletAndBelow />
-        )}
 
         <div className="flex flex-col stack-compact">
           <div className="w-full">
