@@ -4,9 +4,10 @@ interface Props {
   data: { rating: number }[];
   region: string;
   averagePlacement: number | null;
+  calibrationStart: string | null | undefined;
 }
 
-export default function SessionStats({ data, region, averagePlacement }: Props) {
+export default function SessionStats({ data, region, averagePlacement, calibrationStart }: Props) {
   const ratings = data.map((d: { rating: number }) => d.rating);
   const games_played = ratings.length - 1;
   const net = ratings[ratings.length - 1] - ratings[0];
@@ -18,7 +19,11 @@ export default function SessionStats({ data, region, averagePlacement }: Props) 
       ? [
           {
             label: 'Average Placement',
-            value: isNaN(averagePlacement!) ? 'N/A' : averagePlacement,
+            value:
+              calibrationStart === undefined ? '…'
+              : calibrationStart === null ? 'Calibrating'
+              : isNaN(averagePlacement!) ? 'N/A'
+              : averagePlacement!.toFixed(2),
             valueClassName: 'text-foreground',
           },
         ]

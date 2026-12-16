@@ -9,6 +9,14 @@ interface Props {
   data: { snapshot_time: string; rating: number }[];
   playerName: string;
   placements: number[];
+  calibrationStart: string | null | undefined;
+}
+
+interface CalibrationDotProps {
+  cx?: number;
+  cy?: number;
+  index?: number;
+  payload?: { snapshot_time: string };
 }
 
 function useIsSmallScreen() {
@@ -26,7 +34,7 @@ function useIsSmallScreen() {
   return isSmall;
 }
 
-export default function PlayerGraph({ data, playerName, placements }: Props) {
+export default function PlayerGraph({ data, playerName, placements, calibrationStart }: Props) {
   data = dedupData(data);
   const linkColor = 'var(--link)';
   const mutedForegroundColor = 'var(--muted-foreground)';
@@ -143,7 +151,25 @@ export default function PlayerGraph({ data, playerName, placements }: Props) {
           tickFormatter={(value) => Math.round(value).toString()}
         />
         <Tooltip content={<RatingTooltip />} />
-        <Line type="monotone" dataKey="rating" stroke={linkColor} dot={{ fill: linkColor, stroke: linkColor }} activeDot={{ fill: linkColor, stroke: linkColor }} />
+        <Line
+          type="monotone"
+          dataKey="rating"
+          stroke={linkColor}
+          dot={(props: CalibrationDotProps) => {
+            const isCalibrationPoint = props.payload?.snapshot_time === calibrationStart;
+            return (
+              <circle
+                key={props.index}
+                cx={props.cx}
+                cy={props.cy}
+                r={isCalibrationPoint ? 5 : 3}
+                fill={isCalibrationPoint ? '#a855f7' : linkColor}
+                stroke={isCalibrationPoint ? '#a855f7' : linkColor}
+              />
+            );
+          }}
+          activeDot={{ fill: linkColor, stroke: linkColor }}
+        />
       </LineChart>
     </ResponsiveContainer>
   );

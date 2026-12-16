@@ -1,6 +1,6 @@
 import { DateTime } from 'luxon';
 
-import { calculatePlacementsWithAverage } from '@/utils/calculatePlacements';
+import { calculatePlacements, isAtOrAfter } from '@/utils/calculatePlacements';
 import { dedupData } from '@/utils/getDedupData';
 import type { PlayerData, SnapshotPoint } from './data';
 
@@ -143,8 +143,19 @@ export function getAvailableProfileControls(playerData: PlayerData, currentRegio
   };
 }
 
-export function getProfilePlacementStats(filteredData: SnapshotPoint[]) {
+export function getProfilePlacementStats(
+  filteredData: SnapshotPoint[],
+  region: string,
+  calibrationStart: string | null | undefined,
+) {
   const ratings = filteredData.map((snapshot) => snapshot.rating);
   const timestamps = filteredData.map((snapshot) => snapshot.snapshot_time);
-  return calculatePlacementsWithAverage(ratings, 2, timestamps);
+  const placements = calculatePlacements(ratings, timestamps, region);
+  const counted = calibrationStart
+    ? placements.filter((_, i) => isAtOrAfter(timestamps[i + 1], calibrationStart))
+    : [];
+  const average = counted.length
+    ? Number((counted.reduce((a, b) => a + b, 0) / counted.length).toFixed(2))
+    : NaN;
+  return { placements, average };
 }
