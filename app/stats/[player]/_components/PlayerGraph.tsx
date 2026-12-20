@@ -144,7 +144,6 @@ export default function PlayerGraph({ data, playerName, placements }: Props) {
         />
         <Tooltip content={<RatingTooltip />} />
         <Line type="monotone" dataKey="rating" stroke={linkColor} dot={{ fill: linkColor, stroke: linkColor }} activeDot={{ fill: linkColor, stroke: linkColor }} />
-        />
       </LineChart>
     </ResponsiveContainer>
   );
