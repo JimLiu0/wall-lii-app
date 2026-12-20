@@ -147,10 +147,16 @@ export function getProfilePlacementStats(
   filteredData: SnapshotPoint[],
   region: string,
   calibrationStart: string | null | undefined,
+  gameMode: GameMode,
 ) {
   const ratings = filteredData.map((snapshot) => snapshot.rating);
   const timestamps = filteredData.map((snapshot) => snapshot.snapshot_time);
-  const placements = calculatePlacements(ratings, timestamps, region);
+  const placements = calculatePlacements(
+    ratings,
+    timestamps,
+    region,
+    gameMode === 'd' ? 'duo' : 'solo',
+  );
   const counted = calibrationStart
     ? placements.filter((_, i) => isAtOrAfter(timestamps[i + 1], calibrationStart))
     : [];

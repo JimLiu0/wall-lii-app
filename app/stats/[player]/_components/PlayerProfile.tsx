@@ -154,6 +154,7 @@ export default function PlayerProfile({ player, region, date, playerData, channe
     filteredData,
     currentRegion,
     calibrationStart,
+    gameMode,
   );
 
   const currentRating = useMemo(() => {

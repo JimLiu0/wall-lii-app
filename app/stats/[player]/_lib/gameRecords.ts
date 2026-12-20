@@ -46,7 +46,13 @@ export function buildGameRecordsFromSnapshots(
     const start = sorted[i];
     const end = sorted[i + 1];
     const deltaMmr = end.rating - start.rating;
-    const { placement } = estimatePlacement(start.rating, end.rating, end.snapshot_time, end.region);
+    const { placement } = estimatePlacement(
+      start.rating,
+      end.rating,
+      end.snapshot_time,
+      end.region,
+      end.game_mode === '1' ? 'duo' : 'solo',
+    );
 
     rows.push({
       rowKey: stableEndSnapshotKey(end),

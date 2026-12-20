@@ -4,11 +4,13 @@ const RATING_CAP_SEASON_START_MS = Date.UTC(2026, 11, 2); // 2026-12-02 00:00 UT
 const RATING_CAP_START = 8500;
 const RATING_CAP_STEP_PER_DAY = 50;
 const RATING_CAP_MAX = 12500;
+export const DUO_RATING_CAP = 15000;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const NO_RESET_REGIONS = ['EU', 'AP', 'CN'];
 const NO_RESET_CAP_START = 11000;
 
 export type PlacementTimestamp = string | number | Date | null | undefined;
+export type PlacementGameMode = 'solo' | 'duo';
 
 // Convert a timestamp to UTC milliseconds. A string without an offset is read as
 // UTC (never local time). A missing or invalid timestamp falls back to the current
@@ -45,12 +47,23 @@ export function getRatingCap(timestamp?: PlacementTimestamp, region?: string): n
 // Estimate most likely placement given start and end MMR.
 // timestamp is the time the rating change was observed (the ending snapshot)
 // and decides the rating cap. It defaults to the current time.
-export function estimatePlacement(start: number, end: number, timestamp?: PlacementTimestamp, region?: string) {
+// mode defaults to solo to preserve existing callers.
+export function estimatePlacement(
+  start: number,
+  end: number,
+  timestamp?: PlacementTimestamp,
+  region?: string,
+  mode: PlacementGameMode = 'solo',
+) {
   const gain = end - start;
-  const ratingCap = getRatingCap(timestamp, region);
+  const ratingCap = mode === 'duo'
+    ? Math.max(getRatingCap(timestamp, region), DUO_RATING_CAP)
+    : getRatingCap(timestamp, region);
 
   // Possible placements
-  const placements = [1, 2, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8];
+  const placements = mode === 'duo'
+    ? (gain < 10 ? [2, 3, 3.5, 4] : [1, 2, 3, 3.5, 4])
+    : [1, 2, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8];
 
   // Keep aligned with the bot's src/utils/placement_utils.py and database estimator.
   const dexAvg = start < 8200 ? start : (start - 0.85 * (start - 8500));
@@ -59,8 +72,9 @@ export function estimatePlacement(start: number, end: number, timestamp?: Placem
   const best = placements.reduce(
     (bestSoFar, p) => {
       // avgOpp-formula
+      const placementFactor = mode === 'duo' ? 2 * p - 1.5 : p - 1;
       const avgOpp =
-        start - 148.1181435 * (100 - ((p - 1) * (200 / 7) + gain));
+        start - 148.1181435 * (100 - (placementFactor * (200 / 7) + gain));
       
       if (avgOpp > ratingCap) {
         return bestSoFar;
@@ -84,12 +98,14 @@ export function estimatePlacement(start: number, end: number, timestamp?: Placem
  * Calculate placements for an array of ratings
  * @param ratings - Array of rating values in chronological order
  * @param timestamps - Optional snapshot times, one per rating. Defaults to the current time.
+ * @param mode - Game mode used to select the placement model; defaults to solo.
  * @returns Array of placements (X ratings returns X-1 placements)
  */
 export function calculatePlacements(
   ratings: number[],
   timestamps?: PlacementTimestamp[],
   region?: string,
+  mode: PlacementGameMode = 'solo',
 ): number[] {
   if (ratings.length < 2) {
     return [];
@@ -104,7 +120,7 @@ export function calculatePlacements(
     const end = ratings[i + 1];
     // The snapshot that ends the rating change decides the rating cap.
     const endTime = useTimestamps ? timestamps?.[i + 1] : undefined;
-    const result = estimatePlacement(start, end, endTime, region);
+    const result = estimatePlacement(start, end, endTime, region, mode);
     placements.push(result.placement);
   }
 
@@ -120,8 +136,9 @@ export function calculatePlacements(
 export function calculateAveragePlacement(
   ratings: number[],
   timestamps?: PlacementTimestamp[],
+  mode: PlacementGameMode = 'solo',
 ): number {
-  const placements = calculatePlacements(ratings, timestamps);
+  const placements = calculatePlacements(ratings, timestamps, undefined, mode);
   
   if (placements.length === 0) {
     return NaN;
@@ -137,17 +154,19 @@ export function calculateAveragePlacement(
  * @param ratings - Array of rating values in chronological order
  * @param precision - Decimal places for the rounded average (default: 2)
  * @param timestamps - Optional snapshot times, one per rating. Defaults to the current time.
+ * @param mode - Game mode used to select the placement model; defaults to solo.
  * @returns Object with placements array and average placement
  */
 export function calculatePlacementsWithAverage(
   ratings: number[],
   precision = 2,
   timestamps?: PlacementTimestamp[],
+  mode: PlacementGameMode = 'solo',
 ): {
   placements: number[];
   average: number;
 } {
-  const placements = calculatePlacements(ratings, timestamps);
+  const placements = calculatePlacements(ratings, timestamps, undefined, mode);
   const average = placements.length === 0 
     ? NaN 
     : placements.reduce((acc, p) => acc + p, 0) / placements.length;
@@ -160,14 +179,19 @@ export function calculatePlacementsWithAverage(
 
 export const SEASON_START_ISO = new Date(RATING_CAP_SEASON_START_MS).toISOString();
 export const BIG_GAIN = 125;
+export const BIG_GAIN_DUO = 100;
 const WINDOW = 8;
 
-export function findCalibrationStart(rows: { rating: number; snapshot_time: string }[]): string | null {
+export function findCalibrationStart(
+  rows: { rating: number; snapshot_time: string }[],
+  mode: PlacementGameMode = 'solo',
+): string | null {
+  const bigGain = mode === 'duo' ? BIG_GAIN_DUO : BIG_GAIN;
   const games: { big: boolean; time: string }[] = [];
   for (let i = 1; i < rows.length; i++) {
     const gain = rows[i].rating - rows[i - 1].rating;
     if (gain === 0) continue;
-    games.push({ big: gain >= BIG_GAIN, time: rows[i].snapshot_time });
+    games.push({ big: gain >= bigGain, time: rows[i].snapshot_time });
   }
 
   const firstGameTime = games[0]?.time ?? rows[0]?.snapshot_time ?? null;

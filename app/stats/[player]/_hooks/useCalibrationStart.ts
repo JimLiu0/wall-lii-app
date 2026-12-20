@@ -1,11 +1,16 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/utils/supabaseClient';
-import { BIG_GAIN, SEASON_START_ISO, findCalibrationStart } from '@/utils/calculatePlacements';
+import {
+  BIG_GAIN,
+  BIG_GAIN_DUO,
+  SEASON_START_ISO,
+  findCalibrationStart,
+} from '@/utils/calculatePlacements';
 
 const PAGE = 50;
 
 export function useCalibrationStart(playerId: string, region: string, mode: 'solo' | 'duo') {
-  const key = `calib:v3:${SEASON_START_ISO}:${BIG_GAIN}:${playerId}:${region.toUpperCase()}:${mode}`;
+  const key = `calib:v4:${SEASON_START_ISO}:${BIG_GAIN}:${BIG_GAIN_DUO}:${playerId}:${region.toUpperCase()}:${mode}`;
   const [result, setResult] = useState<{ key: string; start: string | null }>();
 
   useEffect(() => {
@@ -32,7 +37,7 @@ export function useCalibrationStart(playerId: string, region: string, mode: 'sol
         if (data.length < PAGE) break;
       }
       if (cancelled) return;
-      const start = findCalibrationStart(rows);
+      const start = findCalibrationStart(rows, mode);
       if (start) {
         try { localStorage.setItem(key, start); } catch {}
       }
