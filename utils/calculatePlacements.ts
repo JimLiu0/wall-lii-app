@@ -5,6 +5,8 @@ const RATING_CAP_START = 8500;
 const RATING_CAP_STEP_PER_DAY = 50;
 const RATING_CAP_MAX = 12500;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const NO_RESET_REGIONS = ['EU', 'AP', 'CN'];
+const NO_RESET_CAP_START = 11000;
 
 export type PlacementTimestamp = string | number | Date | null | undefined;
 
@@ -29,20 +31,23 @@ function toUtcMs(timestamp: PlacementTimestamp): number {
 
 // Rating cap for opponents' average rating: grows in whole steps per full UTC day
 // since the season start. min(12500, 8500 + 50 * floor(elapsed days)).
-export function getRatingCap(timestamp?: PlacementTimestamp): number {
+export function getRatingCap(timestamp?: PlacementTimestamp, region?: string): number {
   const elapsedDays = Math.floor((toUtcMs(timestamp) - RATING_CAP_SEASON_START_MS) / MS_PER_DAY);
+  const base = NO_RESET_REGIONS.includes(region?.toUpperCase() ?? '')
+    ? NO_RESET_CAP_START
+    : RATING_CAP_START;
   return Math.min(
     RATING_CAP_MAX,
-    RATING_CAP_START + RATING_CAP_STEP_PER_DAY * Math.max(0, elapsedDays),
+    base + RATING_CAP_STEP_PER_DAY * Math.max(0, elapsedDays),
   );
 }
 
 // Estimate most likely placement given start and end MMR.
 // timestamp is the time the rating change was observed (the ending snapshot)
 // and decides the rating cap. It defaults to the current time.
-export function estimatePlacement(start: number, end: number, timestamp?: PlacementTimestamp) {
+export function estimatePlacement(start: number, end: number, timestamp?: PlacementTimestamp, region?: string) {
   const gain = end - start;
-  const ratingCap = getRatingCap(timestamp);
+  const ratingCap = getRatingCap(timestamp, region);
 
   // Possible placements
   const placements = [1, 2, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8];
@@ -84,6 +89,7 @@ export function estimatePlacement(start: number, end: number, timestamp?: Placem
 export function calculatePlacements(
   ratings: number[],
   timestamps?: PlacementTimestamp[],
+  region?: string,
 ): number[] {
   if (ratings.length < 2) {
     return [];
@@ -98,7 +104,7 @@ export function calculatePlacements(
     const end = ratings[i + 1];
     // The snapshot that ends the rating change decides the rating cap.
     const endTime = useTimestamps ? timestamps?.[i + 1] : undefined;
-    const result = estimatePlacement(start, end, endTime);
+    const result = estimatePlacement(start, end, endTime, region);
     placements.push(result.placement);
   }
 
@@ -150,5 +156,30 @@ export function calculatePlacementsWithAverage(
     placements, 
     average: typeof average === "number" && !isNaN(average) ? Number(average.toFixed(precision)) : average 
   };
+}
+
+export const SEASON_START_ISO = new Date(RATING_CAP_SEASON_START_MS).toISOString();
+export const BIG_GAIN = 125;
+const WINDOW = 8;
+
+export function findCalibrationStart(rows: { rating: number; snapshot_time: string }[]): string | null {
+  const games: { big: boolean; time: string }[] = [];
+  for (let i = 1; i < rows.length; i++) {
+    const gain = rows[i].rating - rows[i - 1].rating;
+    if (gain === 0) continue;
+    games.push({ big: gain >= BIG_GAIN, time: rows[i].snapshot_time });
+  }
+
+  const firstGameTime = games[0]?.time ?? rows[0]?.snapshot_time ?? null;
+  const bigIndices = games.flatMap((game, index) => game.big ? [index] : []);
+  if (bigIndices.length === 0) return firstGameTime;
+  const anchorIndex = bigIndices.length > 1
+    ? bigIndices[bigIndices.length - 2]
+    : bigIndices[0];
+  return games[anchorIndex + WINDOW]?.time ?? null;
+}
+
+export function isAtOrAfter(time: PlacementTimestamp, start: string): boolean {
+  return toUtcMs(time) >= toUtcMs(start);
 }
 

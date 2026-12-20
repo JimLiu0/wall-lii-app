@@ -15,6 +15,7 @@ import InlineAd from '@/components/ads/InlineAd';
 import { adSlots } from '@/components/ads/adSlots';
 import DashboardCard from '@/components/shared/DashboardCard';
 import { Button } from '@/components/ui/button';
+import { useCalibrationStart } from '../_hooks/useCalibrationStart';
 import { useProfileHistory } from '../_hooks/useProfileHistory';
 import type { PlayerData } from '../_lib/data';
 import {
@@ -112,6 +113,11 @@ export default function PlayerProfile({ player, region, date, playerData, channe
     view: currentView,
     date: currentView === 'all' ? null : selectedDate.toISODate(),
   });
+  const calibrationStart = useCalibrationStart(
+    playerData.playerId,
+    currentRegion,
+    gameMode === 'd' ? 'duo' : 'solo',
+  );
 
   const currentRank = useMemo(() => {
     return getCurrentRank(currentRegion, gameMode, playerData.currentRanks);
@@ -144,7 +150,11 @@ export default function PlayerProfile({ player, region, date, playerData, channe
     return getGameRecordsFilterKey(player, currentRegion, gameMode, currentView, selectedDate);
   }, [player, currentRegion, gameMode, currentView, selectedDate]);
 
-  const { placements, average: averagePlacement } = getProfilePlacementStats(filteredData);
+  const { placements, average: averagePlacement } = getProfilePlacementStats(
+    filteredData,
+    currentRegion,
+    calibrationStart,
+  );
 
   const currentRating = useMemo(() => {
     return getProfileCurrentRating(playerData.summarySnapshots, currentRegion, gameMode);
@@ -316,6 +326,7 @@ export default function PlayerProfile({ player, region, date, playerData, channe
               data={filteredData}
               region={currentRegion}
               averagePlacement={averagePlacement}
+              calibrationStart={calibrationStart}
             />
           )}
         </div>
@@ -341,7 +352,11 @@ export default function PlayerProfile({ player, region, date, playerData, channe
                   <Button variant="outline" onClick={history.retry}>Try again</Button>
                 </div>
               ) : filteredData.length > 0 ? (
-                <PlayerGraph data={filteredData} playerName={playerData.name} placements={placements} />
+                <PlayerGraph
+                  data={filteredData}
+                  playerName={playerData.name}
+                  placements={placements}
+                />
               ) : (
                 <div className="flex h-full items-center justify-center text-muted-foreground">
                   No data found during this period
