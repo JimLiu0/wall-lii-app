@@ -21,6 +21,7 @@ const {
   calculatePlacements,
   calculateAveragePlacement,
   calculatePlacementsWithAverage,
+  findCalibrationStart,
   getRatingCap,
 } = loadedModule.exports;
 
@@ -59,6 +60,35 @@ test('profile sequence and average use the same estimates', () => {
   assert.deepEqual(Array.from(result.placements), [2, 6]);
   assert.equal(result.average, 4);
   assert.ok(Number.isNaN(calculatePlacementsWithAverage([]).average));
+});
+
+test('duo estimates use the duo placements and avgOpp formula', () => {
+  assert.equal(estimatePlacement(16500, 16540, CAP_10000_TIME, 'EU', 'duo').placement, 1);
+  assert.equal(estimatePlacement(10000, 9980, CAP_10000_TIME, 'EU', 'duo').placement, 3);
+  assert.equal(estimatePlacement(25500, 25510, CAP_10000_TIME, 'EU', 'duo').placement, 1);
+  assert.equal(estimatePlacement(24000, 23963, CAP_10000_TIME, 'EU', 'duo').placement, 2);
+  assert.equal(estimatePlacement(20000, 20009, CAP_10000_TIME, 'EU', 'duo').placement, 2);
+  assert.equal(estimatePlacement(20000, 20010, CAP_10000_TIME, 'EU', 'duo').placement, 1);
+
+  const ratings = [16500, 16540];
+  assert.deepEqual(
+    Array.from(calculatePlacements(ratings, undefined, 'EU', 'duo')),
+    [1],
+  );
+  assert.equal(calculateAveragePlacement(ratings, undefined, 'duo'), 1);
+  assert.deepEqual(
+    Array.from(calculatePlacementsWithAverage(ratings, 2, undefined, 'duo').placements),
+    [1],
+  );
+});
+
+test('duo calibration uses its lower big-gain threshold', () => {
+  const rows = Array.from({ length: 10 }, (_, index) => ({
+    rating: index === 0 ? 10000 : 10100 + index - 1,
+    snapshot_time: `time-${index}`,
+  }));
+  assert.equal(findCalibrationStart(rows, 'duo'), 'time-9');
+  assert.equal(findCalibrationStart(rows, 'solo'), 'time-1');
 });
 
 test('rating cap is 8500 before the season start', () => {
