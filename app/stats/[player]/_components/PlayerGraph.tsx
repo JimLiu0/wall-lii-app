@@ -143,12 +143,7 @@ export default function PlayerGraph({ data, playerName, placements }: Props) {
           tickFormatter={(value) => Math.round(value).toString()}
         />
         <Tooltip content={<RatingTooltip />} />
-        <Line
-          type="monotone"
-          dataKey="rating"
-          stroke={linkColor}
-          dot={{ fill: linkColor, stroke: linkColor }}
-          activeDot={{ fill: linkColor, stroke: linkColor }}
+        <Line type="monotone" dataKey="rating" stroke={linkColor} dot={{ fill: linkColor, stroke: linkColor }} activeDot={{ fill: linkColor, stroke: linkColor }} />
         />
       </LineChart>
     </ResponsiveContainer>
