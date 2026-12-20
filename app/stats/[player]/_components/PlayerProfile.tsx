@@ -356,7 +356,6 @@ export default function PlayerProfile({ player, region, date, playerData, channe
                   data={filteredData}
                   playerName={playerData.name}
                   placements={placements}
-                  calibrationStart={calibrationStart}
                 />
               ) : (
                 <div className="flex h-full items-center justify-center text-muted-foreground">
